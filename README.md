@@ -3,15 +3,19 @@
 A tool to check that a PostgreSQL schema change causes no downtime, before it runs in
 production.
 
-Tools like pgroll help you run a migration without downtime, but nothing tells you up front
-whether a given migration is safe. Will any app query fail while it runs? Will reads queue up
-behind an `ALTER TABLE` waiting for its lock, and for how long? Most teams find out from an
-outage. safeshift is meant to answer that before the change ships: it runs the app's queries
-as load, applies the migration to a copy of the database while that load runs and watches what
-happens.
+Most teams learn that a migration was unsafe from an outage. An `ALTER TABLE` waits for its
+lock, every query behind it queues up and the app times out. safeshift is meant to tell you
+before the change ships how long those waits will be at your real traffic, not only which
+statements look risky.
 
-This is an early version. The pieces it needs underneath are in place and tested. The checking
-itself is still to come (see "Planned").
+The plan has two halves that check each other. A simulator of PostgreSQL's lock manager takes a
+captured traffic trace and a migration and predicts the wait distribution and queue length. A
+real run applies the same migration to a throwaway copy while the trace is replayed as load and
+records the waits PostgreSQL actually had. A fuzzer makes random migrations and traffic mixes,
+finds where the two disagree and shrinks each case to a small repro.
+
+This is an early version. The pieces underneath are in place and tested. The capture, replay,
+lock watching and simulator are still to come (see "Planned").
 
 ## What works now
 
@@ -99,15 +103,20 @@ tests/                  unit tests and tests against a real database
 
 ## Planned
 
-1. **Query capture and replay at a set rate.** Record an app's real queries and their rate,
-   then replay them as load at that rate instead of the fixed list.
-2. **Lock watcher.** Sample `pg_locks` and `pg_stat_activity` while a migration runs and build a
-   timeline of who waited on whom, including the lock queue behind a waiting `ALTER`.
-3. **Risk rules for each kind of DDL.** Adding a column with a default, a new index, a foreign
-   key, a type change and so on.
-4. **Safe-split suggestions.** Suggest a safer way to make the same change (expand and contract,
-   `CONCURRENTLY`, `NOT VALID` then `VALIDATE`) and prove it by running it under the same load.
-5. **A report page** that shows the run, the timeline and the verdict for each step.
+1. **Trace capture and open-loop replay.** Record an app's queries from the PostgreSQL log and
+   replay them at the recorded rate (or a multiple of it), with how late each send was measured.
+2. **Lock watcher.** Sample `pg_locks`, `pg_stat_activity` and `pg_blocking_pids` during a run
+   and record each replayed query's own wait, tested against waits of known length.
+3. **Lock model.** Lock modes, the conflict matrix and FIFO wait queues, including the waiting
+   `ALTER` that blocks every query behind it.
+4. **Rules for each ALTER form.** Which lock each form takes and whether it rewrites the table.
+5. **Simulator.** Predict the wait distribution and queue length for a trace and a migration.
+6. **Differential runner.** Run the same case on real PostgreSQL and compare it with the
+   prediction. The target is p99 wait and p99 queue length within 20% or 5 ms (2 queries),
+   whichever is larger.
+7. **Fuzzer and shrinker.** Random migrations and traffic mixes, every disagreement shrunk to a
+   small repro.
+8. **Safe-split suggestions and a report.**
 
 ## Licence
 
