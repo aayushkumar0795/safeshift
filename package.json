@@ -1,0 +1,38 @@
+{
+  "name": "safeshift",
+  "version": "0.1.0",
+  "description": "Checks that a PostgreSQL schema change causes no downtime before it runs",
+  "license": "MIT",
+  "author": "Aayush Kumar",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "bin": {
+    "safeshift": "dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "schema",
+    "migrations"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "safeshift": "tsx src/cli.ts"
+  },
+  "dependencies": {
+    "pg": "^8.23.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "@types/pg": "^8.23.1",
+    "tsx": "^4.23.16",
+    "typescript": "5.9.3",
+    "vitest": "^5.1.2"
+  }
+}
